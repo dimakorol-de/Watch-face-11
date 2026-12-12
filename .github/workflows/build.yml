@@ -1,37 +1,38 @@
-name: Build Band 11 Face
+name: Build Watchface
 
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [ main ]
+  pull_request:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
-      - run: pip install pillow
-      - run: python scripts/build_assets.py
-
-      - name: Clone facekit
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-liberation python3-pillow
+
+      - name: Clone and setup facekit
+        run: |
+          git clone https://github.com/aadct/vela-band-facekit.git .facekit
+          pip install -e .facekit
+
+      - name: Run build script
+        env:
+          PYTHONPATH: "${{ github.workspace }}/.facekit"
+        run: python3 scripts/packface.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          repository: aadct/vela-band-facekit
-          path: .facekit
-
-      - name: Install facekit
-        run: pip install -e .facekit
-
-      - name: Pack Flux RU
-        run: python scripts/pack_face.py
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flux-ru-band11
-          path: dist/*
+          name: watchface
+          path: |
+            dist/*.face
+            dist/*.bin
+            *.face
+            *.bin
