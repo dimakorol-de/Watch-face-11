@@ -61,7 +61,10 @@ def png_bytes(img: Image.Image) -> bytes:
 def extract_digit(src: Path) -> Image.Image:
     img = Image.open(src).convert("RGBA")
     bbox = img.getchannel("A").getbbox()
-    return img.crop(bbox) if bbox else imgdef fit_tall_digit(sprite: Image.Image, target_h: int, size=DIGIT_SIZE, stretch_y=STRETCH_Y) -> Image.Image:
+    return img.crop(bbox) if bbox else img
+
+
+def fit_tall_digit(sprite: Image.Image, target_h: int, size=DIGIT_SIZE, stretch_y=STRETCH_Y) -> Image.Image:
     scale_x = target_h / max(1, sprite.height * stretch_y)
     nw = max(1, int(sprite.width * scale_x))
     nh = max(1, int(sprite.height * scale_x * stretch_y))
@@ -113,10 +116,7 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
             col = tuple(min(255, max(0, int(grad[c] * shade))) for c in range(3))
             out_px[x, y] = (*col, a)
 
-    return out
-
-
-def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
+    return outdef make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     mid = size[1] // 2
@@ -140,7 +140,10 @@ def make_bg(palette: dict[str, tuple[int, int, int]]) -> Image.Image:
     disc = disc.resize((d, d), Image.LANCZOS)
     bg = Image.new("RGBA", (212, 520), (0, 0, 0, 255))
     bg.paste(disc, (45, 374), disc)
-    return bgdef make_icon(mode: str, color) -> Image.Image:
+    return bg
+
+
+def make_icon(mode: str, color) -> Image.Image:
     scale = 4
     img = Image.new("RGBA", (24 * scale, 20 * scale), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -261,5 +264,4 @@ def main() -> None:
 
 
 main()
-
 
