@@ -19,6 +19,8 @@ FACE_TITLE = "Flux RU Band 11"
 THEMES = ("gold", "bronze", "silver")
 MODES = ("hr", "sleep", "steps", "battery")
 
+ASSETS_ROOT = ROOT / "assets" if (ROOT / "assets" / "gold" / "bg.png").exists() else ROOT / "build"
+
 PRESETS = [(theme, mode) for theme in THEMES for mode in MODES]
 STYLES = [
     ("main.lua" if idx == 0 else f"s{idx}.lua", (mode, mode, mode))
@@ -43,20 +45,22 @@ def launcher(theme: str, mode: str) -> bytes:
 
 
 def build_preview() -> Image.Image:
-    gold = ROOT / "assets" / "gold"
+    gold = ASSETS_ROOT / "gold"
     canvas = Image.open(gold / "bg.png").convert("RGBA")
     for x, fname in ((8, "1.png"), (54, "0.png"), (98, "colon.png"), (116, "0.png"), (162, "9.png")):
         im = Image.open(gold / "digits" / fname).convert("RGBA")
         canvas.paste(im, (x, 72), im)
-    lbl = Image.open(gold / "labels" / "hr.png").convert("RGBA")
-    canvas.paste(lbl, (74, 454), lbl)
+    lbl_path = gold / "labels" / "hr.png"
+    if lbl_path.exists():
+        lbl = Image.open(lbl_path).convert("RGBA")
+        canvas.paste(lbl, (74, 454), lbl)
     return canvas
 
 
 def main() -> None:
     files: list[tuple[str, bytes]] = []
     for theme in ("bronze", "silver", "gold"):
-        tdir = ROOT / "assets" / theme
+        tdir = ASSETS_ROOT / theme
         files.append((f"lua/{theme}_bg.png", (tdir / "bg.png").read_bytes()))
         files.append((f"lua/{theme}_colon.png", (tdir / "digits" / "colon.png").read_bytes()))
         for d in range(10):
