@@ -7,57 +7,39 @@ return function(theme, mode)
         border_width = 0, pad_all = 0,
     })
 
-    root:Image({ x = 0, y = 0, src = dir .. theme .. "_bg.png" })
+    local bg_img = root:Image({ x = 0, y = 12, src = dir .. theme .. "_bg.png" })
 
-    local wd_img = root:Image({ x = 24, y = 46, src = dir .. theme .. "_wd6.png" })
-    local d1_img = root:Image({ x = 78, y = 46, src = dir .. theme .. "_dt1.png" })
-    local d2_img = root:Image({ x = 94, y = 46, src = dir .. theme .. "_dt2.png" })
-    local mo_img = root:Image({ x = 116, y = 46, src = dir .. theme .. "_mo12.png" })
+    local wd_img = root:Image({ x = 24, y = 48, src = dir .. theme .. "_wd6.png" })
+    local d1_img = root:Image({ x = 78, y = 48, src = dir .. theme .. "_dt1.png" })
+    local d2_img = root:Image({ x = 94, y = 48, src = dir .. theme .. "_dt2.png" })
+    local mo_img = root:Image({ x = 116, y = 48, src = dir .. theme .. "_mo12.png" })
 
     local h1 = root:Image({ x = 4, y = 78, src = dir .. theme .. "_d1.png" })
     local h2 = root:Image({ x = 52, y = 78, src = dir .. theme .. "_d2.png" })
-    root:Image({ x = 100, y = 78, src = dir .. theme .. "_colon.png" })
+    local colon = root:Image({ x = 100, y = 78, src = dir .. theme .. "_colon.png" })
     local m1 = root:Image({ x = 113, y = 78, src = dir .. theme .. "_d0.png" })
     local m2 = root:Image({ x = 161, y = 78, src = dir .. theme .. "_d0.png" })
 
-    root:Image({ x = 94, y = 403, src = dir .. theme .. "_ico_" .. mode .. ".png" })
+    local ico_img = root:Image({ x = 94, y = 406, src = dir .. theme .. "_ico_" .. mode .. ".png" })
 
     local v_imgs = {
-        root:Image({ x = 66, y = 426, src = dir .. "empty.png" }),
-        root:Image({ x = 82, y = 426, src = dir .. "empty.png" }),
-        root:Image({ x = 98, y = 426, src = dir .. "empty.png" }),
-        root:Image({ x = 114, y = 426, src = dir .. "empty.png" }),
-        root:Image({ x = 130, y = 426, src = dir .. "empty.png" }),
+        root:Image({ x = 66, y = 432, src = dir .. "empty.png" }),
+        root:Image({ x = 82, y = 432, src = dir .. "empty.png" }),
+        root:Image({ x = 98, y = 432, src = dir .. "empty.png" }),
+        root:Image({ x = 114, y = 432, src = dir .. "empty.png" }),
+        root:Image({ x = 130, y = 432, src = dir .. "empty.png" }),
     }
-    root:Image({ x = 74, y = 458, src = dir .. theme .. "_lbl_" .. mode .. ".png" })
+    local lbl_img = root:Image({ x = 74, y = 468, src = dir .. theme .. "_lbl_" .. mode .. ".png" })
 
     local value_num = nil
+    local val_dy = 12
+    local cur_str = (mode == "steps") and "0" or "--"
 
     local TOPICS = {
-        hr = {
-            "health_heart_rate",
-            "health_hr",
-            "heart_rate",
-            "healthHeartRate",
-        },
-        steps = {
-            "health_step_count",
-            "health_steps",
-            "step_count",
-            "healthStepCount",
-        },
-        sleep = {
-            "health_sleep_duration",
-            "health_sleep",
-            "sleep_duration",
-            "healthSleepDuration",
-        },
-        battery = {
-            "system_battery",
-            "battery_level",
-            "battery",
-            "systemBattery",
-        },
+        steps = { 0x0201, "health_step_count", "health_steps", "step_count" },
+        hr = { 0x0301, "health_heart_rate", "health_hr", "heart_rate" },
+        sleep = { 0x0401, "health_sleep_duration", "health_sleep", "sleep_duration" },
+        battery = { 0x0501, "system_battery", "battery_level", "battery" },
     }
 
     local function extract_num(val)
@@ -105,6 +87,7 @@ return function(theme, mode)
     end
 
     local function draw_value(str)
+        cur_str = str
         if #str > 5 then str = str:sub(1, 5) end
         local widths = {}
         local total_w = 0
@@ -118,12 +101,47 @@ return function(theme, mode)
         for i = 1, 5 do
             if i <= #str then
                 local ch = str:sub(i, i)
-                v_imgs[i]:set({ x = cur_x, y = 426, src = glyph_src(ch) })
+                v_imgs[i]:set({ x = cur_x, y = 420 + val_dy, src = glyph_src(ch) })
                 cur_x = cur_x + widths[i]
             else
                 v_imgs[i]:set({ src = dir .. "empty.png" })
             end
         end
+    end
+
+    local function ease_out(p)
+        if p <= 0 then return 0 end
+        if p >= 1 then return 1 end
+        local inv = 1 - p
+        return 1 - inv * inv * inv
+    end
+
+    local anim_step = 0
+    local anim_total = 8
+
+    local function apply_intro(step)
+        local p_main = ease_out(step / anim_total)
+        local p_badge = ease_out((step - 1) / (anim_total - 1))
+
+        local dy_main = math.floor((1 - p_main) * 16 + 0.5)
+        local dy_badge = math.floor((1 - p_badge) * 12 + 0.5)
+        val_dy = dy_badge
+
+        wd_img:set({ y = 32 + dy_main })
+        d1_img:set({ y = 32 + dy_main })
+        d2_img:set({ y = 32 + dy_main })
+        mo_img:set({ y = 32 + dy_main })
+
+        h1:set({ y = 62 + dy_main })
+        h2:set({ y = 62 + dy_main })
+        colon:set({ y = 62 + dy_main })
+        m1:set({ y = 62 + dy_main })
+        m2:set({ y = 62 + dy_main })
+
+        bg_img:set({ y = dy_badge })
+        ico_img:set({ y = 394 + dy_badge })
+        lbl_img:set({ y = 456 + dy_badge })
+        pcall(draw_value, cur_str)
     end
 
     if dataman then
@@ -172,5 +190,20 @@ return function(theme, mode)
     end
 
     refresh()
+    apply_intro(0)
+
+    local intro_timer
+    intro_timer = lvgl.Timer({
+        period = 33,
+        cb = function()
+            anim_step = anim_step + 1
+            apply_intro(anim_step)
+            if anim_step >= anim_total and intro_timer and intro_timer.delete then
+                pcall(intro_timer.delete, intro_timer)
+                intro_timer = nil
+            end
+        end,
+    })
+
     lvgl.Timer({ period = 1000, cb = refresh })
 end
