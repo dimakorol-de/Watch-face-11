@@ -3,9 +3,9 @@ import os
 import sys
 import glob
 import shutil
+import time
 from PIL import Image, ImageDraw, ImageFont
 
-# --- ИСПРАВЛЕНИЕ ИМПОРТА FACEKIT ---
 facekit_dir = os.path.abspath(".facekit")
 sys.path.insert(0, facekit_dir)
 
@@ -32,9 +32,7 @@ except ImportError:
                     encode_rle_image = getattr(mod, "encode_rle_image")
             except ImportError:
                 pass
-# -----------------------------------
 
-# --- АВТОПОИСК ВАЛИДНЫХ APP KEYS ---
 def find_valid_app_keys():
     import re
     packer_path = os.path.join(facekit_dir, "facekit", "packer.py")
@@ -143,6 +141,9 @@ def generate_assets():
         lbl_img.save(f"dist/assets/label_{w_type}.png")
 
 def build_package():
+    # Запоминаем время старта, чтобы отследить ВСЕ новые файлы
+    start_time = time.time()
+    
     generate_assets()
 
     image_paths = glob.glob("raw/digits/*.png") + glob.glob("dist/assets/*.png")
@@ -174,18 +175,32 @@ def build_package():
             STYLES.append((f"s{idx}.lua", valid_slots))
 
     tail = b""
-    pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
     
-    # ПРИНУДИТЕЛЬНО ПЕРЕНОСИМ СОБРАННЫЕ ФАЙЛЫ В DIST/
+    print("Calling pack_multistyle_watchface...")
+    pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
+    print("Pack finished.")
+    
+    # ИЩЕМ АБСОЛЮТНО ВСЕ ФАЙЛЫ, СОЗДАННЫЕ ПОСЛЕ СТАРТА СКРИПТА
     os.makedirs("dist", exist_ok=True)
-    for ext in ["*.face", "*.bin"]:
-        for packed_file in glob.glob(ext) + glob.glob(f"*/{ext}"):
-            if not packed_file.startswith("dist/"):
-                dest = os.path.join("dist", os.path.basename(packed_file))
-                shutil.copy2(packed_file, dest)
-                print(f"Moved packed file to {dest}")
+    found_any = False
+    for root, dirs, walk_files in os.walk("."):
+        # Пропускаем папки с исходниками и гитом
+        if ".git" in root or ".facekit" in root or "raw" in root:
+            continue
+        for wf in walk_files:
+            full_path = os.path.join(root, wf)
+            # Если файл создан только что и это не PNG/PY/LUA
+            if os.path.getmtime(full_path) >= start_time:
+                ext = os.path.splitext(wf)[1].lower()
+                if ext not in [".png", ".py", ".lua", ".pyc"]:
+                    dest = os.path.join("dist", wf)
+                    if full_path != dest:
+                        shutil.copy2(full_path, dest)
+                        print(f"FOUND AND COPIED OUTPUT FILE: {full_path} -> {dest}")
+                        found_any = True
 
-    print("Watchface packed successfully.")
+    if not found_any:
+        print("WARNING: No new non-png files were created by the packer!")
 
 if __name__ == "__main__":
     build_package()
