@@ -11,10 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -31,20 +27,5 @@ jobs:
 
       - name: Inspect facekit
         run: |
-          ls -la .facekit
-          head -n 60 .facekit/README.md || true
-
-      - name: Install facekit deps
-        run: |
-          if [ -f .facekit/requirements.txt ]; then pip install -r .facekit/requirements.txt; fi
-          if [ -f .facekit/package.json ]; then npm --prefix .facekit install; fi
-
-      - name: Pack watchface
-        run: |
-          mkdir -p dist
-          python .facekit/build.py --config watchface.json --out dist/flux-ru-band11.face
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flux-ru-band11
-          path: dist/*.face
+          find .facekit -maxdepth 3 -not -path '*/.*'
+          tail -n +83 .facekit/README.md | head -n 90 || true
