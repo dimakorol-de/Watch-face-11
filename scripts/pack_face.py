@@ -125,12 +125,19 @@ def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Imag
 
 def make_bg(palette: dict[str, tuple[int, int, int]]) -> Image.Image:
     scale = 4
-    disc_mask = Image.new("RGBA", (108 * scale, 108 * scale), (0, 0, 0, 0))
-    ImageDraw.Draw(disc_mask).ellipse((0, 0, 108 * scale - 1, 108 * scale - 1), fill=(255, 255, 255, 255))
-    disc = apply_metallic_gradient(disc_mask, palette).resize((108, 108), Image.LANCZOS)
+    d = 122
+    disc_mask = Image.new("RGBA", (d * scale, d * scale), (0, 0, 0, 0))
+    ImageDraw.Draw(disc_mask).ellipse((0, 0, d * scale - 1, d * scale - 1), fill=(255, 255, 255, 255))
+    disc = apply_metallic_gradient(disc_mask, palette)
 
+    draw = ImageDraw.Draw(disc)
+    draw.ellipse((0, 0, d * scale - 1, d * scale - 1), outline=(*palette["sh"], 255), width=3 * scale)
+    inset = 3 * scale
+    draw.ellipse((inset, inset, d * scale - 1 - inset, d * scale - 1 - inset), outline=(*palette["hi"], 255), width=scale)
+
+    disc = disc.resize((d, d), Image.LANCZOS)
     bg = Image.new("RGBA", (212, 520), (0, 0, 0, 255))
-    bg.paste(disc, (52, 388), disc)
+    bg.paste(disc, (45, 374), disc)
     return bg
 
 
@@ -240,9 +247,9 @@ def main() -> None:
     canvas = gold_imgs["bg"].copy()
     for x, key in ((4, "d1"), (52, "d2"), (100, "colon"), (113, "d0"), (161, "d0")):
         im = gold_imgs[key]
-        canvas.paste(im, (x, 78), im)
-    canvas.paste(gold_imgs["ico_hr"], (94, 403), gold_imgs["ico_hr"])
-    canvas.paste(gold_imgs["lbl_hr"], (74, 458), gold_imgs["lbl_hr"])
+        canvas.paste(im, (x, 62), im)
+    canvas.paste(gold_imgs["ico_hr"], (94, 394), gold_imgs["ico_hr"])
+    canvas.paste(gold_imgs["lbl_hr"], (74, 456), gold_imgs["lbl_hr"])
 
     tail = encode_rle_image(canvas)
     verify_rle_image(tail, 212, 520)
@@ -252,9 +259,7 @@ def main() -> None:
 
     dist = ROOT / "dist"
     dist.mkdir(parents=True, exist_ok=True)
-    (dist / "flux_ru_band11.face").write_bytes(blob)
-    (dist / "flux_ru_band11.bin").write_bytes(blob)
-
-
-if __name__ == "__main__":
-    main()
+(dist / "flux_ru_band11.face").write_bytes(blob)
+(dist / "flux_ru_band11.bin").write_bytes(blob)
+if name == "main":
+main()
