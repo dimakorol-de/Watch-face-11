@@ -160,12 +160,14 @@ def build_package():
     with open("lua/flux_core.lua", "rb") as lf:
         files.append(("lua/flux_core.lua", lf.read()))
     
-    # ИСПРАВЛЕНО: судя по ошибке `for _, _, _, _, w, h in tap_builder(sl)`,
-    # tap_builder ожидает структуру, где sl — это список/кортеж тап-зон или нечто подобное.
-    # Но если нам не нужны тап-зоны (по условию "Никакого переключения по тапу"),
-    # передадим пустой список тап-зон `[]` в качестве `sl`!
-    # А сам STYLES делаем списком кортежей `(name, [])` или `(entry, [])`.
+    # ИСПРАВЛЕНО: `s1, s2, s3 = slots`
+    # Передаем кортеж из 3 элементов (например, 3 пустые строки или None)
+    # Также `for _, _, _, _, w, h in tap_builder(sl)` -> каждый слот, видимо, описывает тап-зону из 6 элементов: (x, y, action, type, w, h)
+    # Зададим 3 фиктивные невидимые тап-зоны размером 1x1 за пределами экрана или в углу: (0, 0, 0, 0, 1, 1)
     
+    dummy_slot = (0, 0, 0, 0, 1, 1)
+    three_slots = [dummy_slot, dummy_slot, dummy_slot]
+
     STYLES = []
     presets = [
         ("bronze", "heart_rate"), ("bronze", "sleep"), ("bronze", "steps"), ("bronze", "battery"),
@@ -182,9 +184,7 @@ core.init("{theme}", "{widget}")
         files.append((lua_filename, content.strip().encode("utf-8")))
         
         if idx > 0:
-            # Передаем кортеж: (имя_стиля_или_файла, пустой_список_тап_зон)
-            # Это удовлетворит `for _, sl in styles` -> sl = [] -> tap_builder([]) вернет пустоту без ошибок!
-            STYLES.append((lua_filename, []))
+            STYLES.append((lua_filename, three_slots))
 
     tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
