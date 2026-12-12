@@ -147,11 +147,8 @@ def build_package():
 
     image_paths = glob.glob("raw/digits/*.png") + glob.glob("dist/assets/*.png")
     
-    # ИСПРАВЛЕНО: формируем список кортежей (внутренний_путь, закодированные_байты)
     files = []
     for f in image_paths:
-        # Нормализуем имя, чтобы внутри архива пути были чистыми (например, assets/...)
-        # Убираем префикс dist/ если есть
         clean_name = f
         if clean_name.startswith("dist/"):
             clean_name = clean_name[5:]
@@ -160,9 +157,14 @@ def build_package():
             rle_data = encode_rle_image(im)
             files.append((clean_name, rle_data))
 
-    # Добавляем Lua скрипты как (имя, бинарное_содержимое)
     with open("lua/flux_core.lua", "rb") as lf:
         files.append(("lua/flux_core.lua", lf.read()))
+    
+    # ИСПРАВЛЕНО: судя по ошибке `for _, _, _, _, w, h in tap_builder(sl)`,
+    # tap_builder ожидает структуру, где sl — это список/кортеж тап-зон или нечто подобное.
+    # Но если нам не нужны тап-зоны (по условию "Никакого переключения по тапу"),
+    # передадим пустой список тап-зон `[]` в качестве `sl`!
+    # А сам STYLES делаем списком кортежей `(name, [])` или `(entry, [])`.
     
     STYLES = []
     presets = [
@@ -177,15 +179,12 @@ def build_package():
 local core = require("lua/flux_core")
 core.init("{theme}", "{widget}")
 """
-        # Записываем во временный файл или сразу добавляем в кортеж
         files.append((lua_filename, content.strip().encode("utf-8")))
         
         if idx > 0:
-            STYLES.append({
-                "id": idx,
-                "name": f"{theme.capitalize()} {widget.replace('_', ' ').capitalize()}",
-                "entry": lua_filename
-            })
+            # Передаем кортеж: (имя_стиля_или_файла, пустой_список_тап_зон)
+            # Это удовлетворит `for _, sl in styles` -> sl = [] -> tap_builder([]) вернет пустоту без ошибок!
+            STYLES.append((lua_filename, []))
 
     tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
