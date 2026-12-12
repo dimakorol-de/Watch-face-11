@@ -116,7 +116,10 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
             col = tuple(min(255, max(0, int(grad[c] * shade))) for c in range(3))
             out_px[x, y] = (*col, a)
 
-    return outdef make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
+    return out
+
+
+def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     mid = size[1] // 2
@@ -259,10 +262,6 @@ def main() -> None:
     blob = pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
     verify_watchface_binary(blob, expected_styles=STYLES, check_lua=True)
 
-    dist = ROOT / "dist"
-    dist.mkdir(parents=True, exist_ok=True)
-    (dist / "flux_ru_band11.face").write_bytes(blob)
-
-
+    dist = ROOT / "dist"dist.mkdir(parents=True, exist_ok=True)
+(dist / "flux_ru_band11.face").write_bytes(blob)
 main()
-
