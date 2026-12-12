@@ -14,11 +14,11 @@ return function(theme, mode)
     local d2_img = root:Image({ x = 94, y = 46, src = dir .. theme .. "_dt2.png" })
     local mo_img = root:Image({ x = 116, y = 46, src = dir .. theme .. "_mo12.png" })
 
-    local h1 = root:Image({ x = 6, y = 92, src = dir .. theme .. "_d1.png" })
-    local h2 = root:Image({ x = 53, y = 92, src = dir .. theme .. "_d2.png" })
-    root:Image({ x = 99, y = 92, src = dir .. theme .. "_colon.png" })
-    local m1 = root:Image({ x = 115, y = 92, src = dir .. theme .. "_d0.png" })
-    local m2 = root:Image({ x = 162, y = 92, src = dir .. theme .. "_d0.png" })
+    local h1 = root:Image({ x = 4, y = 78, src = dir .. theme .. "_d1.png" })
+    local h2 = root:Image({ x = 52, y = 78, src = dir .. theme .. "_d2.png" })
+    root:Image({ x = 100, y = 78, src = dir .. theme .. "_colon.png" })
+    local m1 = root:Image({ x = 113, y = 78, src = dir .. theme .. "_d0.png" })
+    local m2 = root:Image({ x = 161, y = 78, src = dir .. theme .. "_d0.png" })
 
     root:Image({ x = 94, y = 403, src = dir .. theme .. "_ico_" .. mode .. ".png" })
 
@@ -31,17 +31,46 @@ return function(theme, mode)
     }
     root:Image({ x = 74, y = 458, src = dir .. theme .. "_lbl_" .. mode .. ".png" })
 
-    local cache = { hr = nil, sleep = nil, steps = nil, battery = nil }
+    local value_num = nil
 
-    local function pick_num(val)
+    local TOPICS = {
+        hr = {
+            "health_heart_rate",
+            "health_hr",
+            "heart_rate",
+            "healthHeartRate",
+        },
+        steps = {
+            "health_step_count",
+            "health_steps",
+            "step_count",
+            "healthStepCount",
+        },
+        sleep = {
+            "health_sleep_duration",
+            "health_sleep",
+            "sleep_duration",
+            "healthSleepDuration",
+        },
+        battery = {
+            "system_battery",
+            "battery_level",
+            "battery",
+            "systemBattery",
+        },
+    }
+
+    local function extract_num(val)
         if type(val) == "number" and val >= 0 and val < 0x7FFF0000 then
             return val
         end
         if type(val) == "table" then
             for _, k in ipairs({
-                "value", "val", "current", "last", "hr", "heartRate",
-                "steps", "step", "count", "battery", "level", "soc",
-                "duration", "total", "minutes"
+                "hr", "heart_rate", "heartRate",
+                "steps", "step", "step_count",
+                "duration", "total", "minutes", "sleep",
+                "battery", "level", "soc", "percent",
+                "value", "val", "current", "last",
             }) do
                 local n = val[k]
                 if type(n) == "number" and n >= 0 and n < 0x7FFF0000 then
@@ -52,58 +81,20 @@ return function(theme, mode)
         return nil
     end
 
-    local function try_subscribe(topic, bucket)
-        if not dataman or not dataman.subscribe then return end
-        pcall(dataman.subscribe, topic, function(val)
-            local n = pick_num(val)
-            if n ~= nil then cache[bucket] = n end
-        end)
-    end
-
-    for _, t in ipairs({ "healthHeartRate", "heartRate", "hr", "health.hr", "health_hr" }) do
-        try_subscribe(t, "hr")
-    end
-    for _, t in ipairs({ "healthStepCount", "steps", "stepCount", "health.steps", "health_steps" }) do
-        try_subscribe(t, "steps")
-    end
-    for _, t in ipairs({ "healthSleepDuration", "sleepDuration", "sleep", "health.sleep" }) do
-        try_subscribe(t, "sleep")
-    end
-    for _, t in ipairs({ "systemBattery", "battery", "batteryLevel", "system.battery" }) do
-        try_subscribe(t, "battery")
-    end
-
-    local function read_num(keys, bucket)
-        if cache[bucket] ~= nil and cache[bucket] > 0 then return cache[bucket] end
-        if dataman and dataman.get then
-            for _, k in ipairs(keys) do
-                local ok, v = pcall(dataman.get, k)
-                if ok then
-                    local n = pick_num(v)
-                    if n ~= nil and (bucket ~= "hr" or n > 0) then
-                        return n
-                    end
-                end
-            end
+    local function format_metric()
+        if value_num == nil then
+            return (mode == "steps") and "0" or "--"
         end
-        return cache[bucket]
-    end
-
-    local function metric_text()
         if mode == "hr" then
-            local v = read_num({ "healthHeartRate", "heartRate", "hr", "health.hr", "health_hr" }, "hr")
-            return (v and v > 0) and tostring(math.floor(v)) or "--"
+            return value_num > 0 and tostring(math.floor(value_num)) or "--"
         elseif mode == "sleep" then
-            local v = read_num({ "healthSleepDuration", "sleepDuration", "sleepMinutes", "sleep", "health.sleep" }, "sleep")
-            if not v or v <= 0 then return "--" end
-            local hrs = v > 24 and (v / 60.0) or v
+            if value_num <= 0 then return "--" end
+            local hrs = value_num > 24 and (value_num / 60.0) or value_num
             return string.format("%.1f", hrs)
         elseif mode == "steps" then
-            local v = read_num({ "healthStepCount", "steps", "stepCount", "health.steps", "health_steps" }, "steps")
-            return v and tostring(math.floor(v)) or "0"
+            return tostring(math.floor(value_num))
         else
-            local v = read_num({ "systemBattery", "battery", "batteryLevel", "soc", "system.battery" }, "battery")
-            return v and tostring(math.floor(v)) or "--"
+            return tostring(math.floor(value_num))
         end
     end
 
@@ -135,6 +126,29 @@ return function(theme, mode)
         end
     end
 
+    if dataman then
+        for _, topic in ipairs(TOPICS[mode] or {}) do
+            if dataman.subscribe then
+                pcall(dataman.subscribe, topic, function(val)
+                    local n = extract_num(val)
+                    if n ~= nil then
+                        value_num = n
+                        pcall(draw_value, format_metric())
+                    end
+                end)
+            end
+            if value_num == nil and dataman.get then
+                local ok, val = pcall(dataman.get, topic)
+                if ok then
+                    local n = extract_num(val)
+                    if n ~= nil and (mode ~= "hr" or n > 0) then
+                        value_num = n
+                    end
+                end
+            end
+        end
+    end
+
     local function refresh()
         local ok, now = pcall(os.date, "*t")
         if ok and type(now) == "table" then
@@ -154,9 +168,7 @@ return function(theme, mode)
             m2:set({ src = dir .. theme .. "_d" .. mm:sub(2, 2) .. ".png" })
         end
 
-        pcall(function()
-            draw_value(metric_text())
-        end)
+        pcall(draw_value, format_metric())
     end
 
     refresh()
