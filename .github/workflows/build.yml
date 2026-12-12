@@ -25,7 +25,24 @@ jobs:
           repository: aadct/vela-band-facekit
           path: .facekit
 
-      - name: Inspect facekit
+      - name: Install facekit
+        run: pip install -e .facekit
+
+      - name: Inspect example packer
         run: |
-          find .facekit -maxdepth 3 -not -path '*/.*'
-          tail -n +83 .facekit/README.md | head -n 90 || true
+          cat .facekit/examples/aero-hp/build.py
+          echo "=== CLI ==="
+          head -n 80 .facekit/facekit/cli.py
+
+      - name: Smoke pack example
+        run: |
+          mkdir -p dist
+          python .facekit/examples/aero-hp/build.py
+          find .facekit/examples/aero-hp -maxdepth 2 \( -name "*.face" -o -name "*.bin" \) -exec cp {} dist/ \;
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: band11-test
+          path: dist/*
