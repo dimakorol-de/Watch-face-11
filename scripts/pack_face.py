@@ -19,6 +19,9 @@ FACE_TITLE = "Flux RU Band 11"
 
 FONT = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
 INK = (10, 10, 12)
+STRETCH_Y = 1.38
+DIGIT_SIZE = (47, 300)
+
 PALETTES = {
     "bronze": {"hi": (236, 194, 156), "base": (176, 122, 82),  "sh": (96, 62, 40)},
     "silver": {"hi": (246, 248, 252), "base": (186, 192, 200), "sh": (108, 114, 124)},
@@ -56,17 +59,21 @@ def extract_digit(src: Path) -> Image.Image:
     return img.crop(bbox) if bbox else img
 
 
-def fit_uniform_height(sprite: Image.Image, target_h: int, size=(45, 270)) -> Image.Image:
-    scale = target_h / max(1, sprite.height)
-    nw = max(1, int(sprite.width * scale))
-    nh = max(1, int(sprite.height * scale))
+def fit_tall_digit(sprite: Image.Image, target_h: int, size=DIGIT_SIZE, stretch_y=STRETCH_Y) -> Image.Image:
+    scale_x = target_h / max(1, sprite.height * stretch_y)
+    nw = max(1, int(sprite.width * scale_x))
+    nh = max(1, int(sprite.height * scale_x * stretch_y))
     if nw > size[0] - 1:
         k = (size[0] - 1) / nw
         nw = size[0] - 1
         nh = max(1, int(nh * k))
+    if nh > size[1] - 4:
+        k = (size[1] - 4) / nh
+        nh = size[1] - 4
+        nw = max(1, int(nw * k))
     resized = sprite.resize((nw, nh), Image.LANCZOS)
     canvas = Image.new("RGBA", size, (0, 0, 0, 0))
-    canvas.paste(resized, ((size[0] - nw) // 2, (size[1] - nh) // 2), resized)
+    canvas.paste(resized, ((size[0] - nw) // 2, size[1] - 2 - nh), resized)
     return canvas
 
 
@@ -107,12 +114,12 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
     return out
 
 
-def make_colon(palette: dict[str, tuple[int, int, int]], size=(14, 270)) -> Image.Image:
+def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     mid = size[1] // 2
-    for cy in (mid - 22, mid + 22):
-        draw.ellipse((2, cy - 5, 12, cy + 5), fill=(255, 255, 255, 255))
+    for cy in (mid - 28, mid + 28):
+        draw.ellipse((1, cy - 5, 11, cy + 5), fill=(255, 255, 255, 255))
     return apply_metallic_gradient(img, palette)
 
 
@@ -182,9 +189,9 @@ def launcher(theme: str, mode: str) -> bytes:
 
 def main() -> None:
     raw_digits = {d: extract_digit(ROOT / "raw" / "digits" / f"{d}.png") for d in range(10)}
-    common_scale = min(44 / sp.width for sp in raw_digits.values())
-    target_h = min(262, int(min(sp.height for sp in raw_digits.values()) * common_scale))
-    fitted = {d: fit_uniform_height(sp, target_h) for d, sp in raw_digits.items()}
+    common_scale_x = min((DIGIT_SIZE[0] - 1) / sp.width for sp in raw_digits.values())
+    target_h = min(296, int(min(sp.height for sp in raw_digits.values()) * common_scale_x * STRETCH_Y))
+    fitted = {d: fit_tall_digit(sp, target_h) for d, sp in raw_digits.items()}
 
     files: list[tuple[str, bytes]] = [
         ("lua/empty.png", png_bytes(Image.new("RGBA", (15, 30), (0, 0, 0, 0)))),
@@ -231,9 +238,9 @@ def main() -> None:
         files.append((f"lua/{lua_name}", launcher(theme, mode)))
 
     canvas = gold_imgs["bg"].copy()
-    for x, key in ((6, "d1"), (53, "d2"), (99, "colon"), (115, "d0"), (162, "d0")):
+    for x, key in ((4, "d1"), (52, "d2"), (100, "colon"), (113, "d0"), (161, "d0")):
         im = gold_imgs[key]
-        canvas.paste(im, (x, 92), im)
+        canvas.paste(im, (x, 78), im)
     canvas.paste(gold_imgs["ico_hr"], (94, 403), gold_imgs["ico_hr"])
     canvas.paste(gold_imgs["lbl_hr"], (74, 458), gold_imgs["lbl_hr"])
 
