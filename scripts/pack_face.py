@@ -37,10 +37,15 @@ LABELS = {
     "battery": "%",
 }
 
-THEME_ORDER = ("gold", "bronze", "silver")
 MODES = ("hr", "sleep", "steps", "battery")
-
-PRESETS = [(theme, mode) for theme in THEME_ORDER for mode in MODES]
+PRESETS = [
+    ("gold", "hr"),
+    ("gold", "sleep"),
+    ("bronze", "hr"),
+    ("bronze", "steps"),
+    ("silver", "hr"),
+    ("silver", "battery"),
+]
 STYLES = [
     ("main.lua" if idx == 0 else f"s{idx}.lua", (mode, mode, mode))
     for idx, (_, mode) in enumerate(PRESETS)
@@ -111,8 +116,7 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
             col = tuple(min(255, max(0, int(grad[c] * shade))) for c in range(3))
             out_px[x, y] = (*col, a)
 
-    return out
-def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
+    return outdef make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     mid = size[1] // 2
@@ -258,7 +262,7 @@ def main() -> None:
     dist = ROOT / "dist"
     dist.mkdir(parents=True, exist_ok=True)
     (dist / "flux_ru_band11.face").write_bytes(blob)
-    (dist / "flux_ru_band11.bin").write_bytes(blob)
 
 
 main()
+
