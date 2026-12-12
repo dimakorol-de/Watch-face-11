@@ -32,7 +32,6 @@ jobs:
         with:
           name: watchface
           path: |
-            dist/*.face
-            dist/*.bin
-            *.face
-            *.bin
+            **/*.face
+            **/*.bin
+            dist/
