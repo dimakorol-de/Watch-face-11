@@ -2,11 +2,42 @@
 import os
 import sys
 import glob
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 
-# Ensure facekit is importable
-sys.path.insert(0, os.path.abspath(".facekit"))
-from vela_band_facekit import pack_multistyle_watchface, encode_rle_image
+# --- ИСПРАВЛЕНИЕ ИМПОРТА FACEKIT ---
+facekit_dir = os.path.abspath(".facekit")
+sys.path.insert(0, facekit_dir)
+
+# Рекурсивно добавляем все подпапки .facekit в sys.path, чтобы точно найти модули
+for root, dirs, files in os.walk(facekit_dir):
+    if any(f.endswith(".py") for f in files):
+        sys.path.insert(0, root)
+
+try:
+    from vela_band_facekit import pack_multistyle_watchface, encode_rle_image
+except ImportError:
+    try:
+        from facekit import pack_multistyle_watchface, encode_rle_image
+    except ImportError:
+        try:
+            from pack import pack_multistyle_watchface, encode_rle_image
+        except ImportError:
+            # Попытка импортировать из любых найденных модулей
+            import importlib
+            pack_multistyle_watchface = None
+            encode_rle_image = None
+            for mod_name in ["builder", "core", "api", "main", "utils"]:
+                try:
+                    mod = importlib.import_module(mod_name)
+                    if hasattr(mod, "pack_multistyle_watchface"):
+                        pack_multistyle_watchface = getattr(mod, "pack_multistyle_watchface")
+                    if hasattr(mod, "encode_rle_image"):
+                        encode_rle_image = getattr(mod, "encode_rle_image")
+                except ImportError:
+                    pass
+            if not pack_multistyle_watchface or not encode_rle_image:
+                raise RuntimeError("Не удалось найти функции facekit в .facekit!")
+# -----------------------------------
 
 FACE_ID = "flux_pro_xi11"
 FACE_TITLE = "Flux Pro"
@@ -89,7 +120,6 @@ def generate_assets():
         for w_type in ["heart_rate", "sleep", "steps", "battery"]:
             icon = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
             draw = ImageDraw.Draw(icon)
-            # Simple geometric placeholders for icon shapes
             if w_type == "heart_rate":
                 draw.polygon([(10, 16), (2, 8), (6, 2), (10, 6), (14, 2), (18, 8)], fill=(255, 255, 255, 255))
             elif w_type == "sleep":
@@ -103,7 +133,6 @@ def generate_assets():
             icon_met.save(f"dist/assets/icon_{w_type}_{theme}.png")
 
         # Pre-render numbers for widgets
-        # Generate common numbers and sleep decimals
         sample_vals = [str(i) for i in range(0, 105)] + [f"{i}.{d}" for i in range(0, 15) for d in range(0, 10)]
         for val in sample_vals:
             bbox = font_num.getbbox(val)
@@ -114,7 +143,7 @@ def generate_assets():
             num_met = apply_metallic_gradient(num_img, pal)
             num_met.save(f"dist/assets/num_{val}_{theme}.png")
 
-    # 3. Widget Labels (Russian, crisp white/gray)
+    # 3. Widget Labels (Russian)
     labels = {
         "heart_rate": "УД/М",
         "sleep": "СОН",
@@ -142,7 +171,6 @@ def build_package():
     files.append("lua/flux_core.lua")
     
     # 12 Presets (main.lua + s1..s11)
-    # Combinations of 3 themes x 4 widgets
     STYLES = []
     presets = [
         ("bronze", "heart_rate"), ("bronze", "sleep"), ("bronze", "steps"), ("bronze", "battery"),
@@ -167,7 +195,7 @@ core.init("{theme}", "{widget}")
                 "entry": lua_filename
             })
 
-    tail = b"" # Extra metadata if required by specific facekit version
+    tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
     print("Watchface packed successfully.")
 
