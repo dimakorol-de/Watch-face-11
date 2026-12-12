@@ -61,10 +61,7 @@ def png_bytes(img: Image.Image) -> bytes:
 def extract_digit(src: Path) -> Image.Image:
     img = Image.open(src).convert("RGBA")
     bbox = img.getchannel("A").getbbox()
-    return img.crop(bbox) if bbox else img
-
-
-def fit_tall_digit(sprite: Image.Image, target_h: int, size=DIGIT_SIZE, stretch_y=STRETCH_Y) -> Image.Image:
+    return img.crop(bbox) if bbox else imgdef fit_tall_digit(sprite: Image.Image, target_h: int, size=DIGIT_SIZE, stretch_y=STRETCH_Y) -> Image.Image:
     scale_x = target_h / max(1, sprite.height * stretch_y)
     nw = max(1, int(sprite.width * scale_x))
     nh = max(1, int(sprite.height * scale_x * stretch_y))
@@ -143,10 +140,7 @@ def make_bg(palette: dict[str, tuple[int, int, int]]) -> Image.Image:
     disc = disc.resize((d, d), Image.LANCZOS)
     bg = Image.new("RGBA", (212, 520), (0, 0, 0, 255))
     bg.paste(disc, (45, 374), disc)
-    return bg
-
-
-def make_icon(mode: str, color) -> Image.Image:
+    return bgdef make_icon(mode: str, color) -> Image.Image:
     scale = 4
     img = Image.new("RGBA", (24 * scale, 20 * scale), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -262,6 +256,10 @@ def main() -> None:
     blob = pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
     verify_watchface_binary(blob, expected_styles=STYLES, check_lua=True)
 
-    dist = ROOT / "dist"dist.mkdir(parents=True, exist_ok=True)
-(dist / "flux_ru_band11.face").write_bytes(blob)
+    (ROOT / "dist").mkdir(parents=True, exist_ok=True)
+    (ROOT / "dist" / "flux_ru_band11.face").write_bytes(blob)
+
+
 main()
+
+
