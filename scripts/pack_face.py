@@ -1,206 +1,253 @@
 #!/usr/bin/env python3
-import os
+from __future__ import annotations
+
+import io
 import sys
-import glob
-import shutil
-import time
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-facekit_dir = os.path.abspath(".facekit")
-sys.path.insert(0, facekit_dir)
+ROOT = Path(__file__).resolve().parent.parent
+FACEKIT_ROOT = ROOT / ".facekit"
+if str(FACEKIT_ROOT) not in sys.path:
+    sys.path.insert(0, str(FACEKIT_ROOT))
 
-for root, dirs, files_found in os.walk(facekit_dir):
-    if any(f.endswith(".py") for f in files_found):
-        sys.path.insert(0, root)
+from facekit.packer import pack_multistyle_watchface, verify_watchface_binary
+from facekit.rle import encode_rle_image, verify_rle_image
 
-try:
-    from facekit import pack_multistyle_watchface, encode_rle_image
-except ImportError:
-    try:
-        from rle import encode_rle_image
-        from pack import pack_multistyle_watchface
-    except ImportError:
-        import importlib
-        pack_multistyle_watchface = None
-        encode_rle_image = None
-        for mod_name in ["builder", "core", "api", "main", "utils", "pack", "rle", "facekit"]:
-            try:
-                mod = importlib.import_module(mod_name)
-                if hasattr(mod, "pack_multistyle_watchface") and not pack_multistyle_watchface:
-                    pack_multistyle_watchface = getattr(mod, "pack_multistyle_watchface")
-                if hasattr(mod, "encode_rle_image") and not encode_rle_image:
-                    encode_rle_image = getattr(mod, "encode_rle_image")
-            except ImportError:
-                pass
+FACE_ID = "167288412"
+FACE_TITLE = "Flux RU Band 11"
 
-def find_valid_app_keys():
-    import re
-    packer_path = os.path.join(facekit_dir, "facekit", "packer.py")
-    if not os.path.exists(packer_path):
-        for root, dirs, files in os.walk(facekit_dir):
-            if "packer.py" in files:
-                packer_path = os.path.join(root, "packer.py")
-                break
-    if os.path.exists(packer_path):
-        with open(packer_path, "r", encoding="utf-8") as pf:
-            content = pf.read()
-            matches = re.findall(r'[\'"]([a-zA-Z0-9_-]+)[\'"]\s*:', content)
-            if len(matches) >= 3:
-                unique = list(dict.fromkeys(matches))
-                return tuple(unique[:3])
-    return ("hr", "sl", "st")
-
-FACE_ID = "flux_pro_xi11"
-FACE_TITLE = "Flux Pro"
-
-METALLICS = {
-    "bronze": {"base": (195, 135, 90), "hi": (245, 205, 170), "sh": (80, 50, 30)},
-    "gold":   {"base": (235, 185, 60), "hi": (255, 240, 160), "sh": (100, 75, 20)},
-    "silver": {"base": (210, 215, 225), "hi": (255, 255, 255), "sh": (85, 90, 100)}
+FONT = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+INK = (10, 10, 12)
+PALETTES = {
+    "bronze": {"hi": (236, 194, 156), "base": (176, 122, 82),  "sh": (96, 62, 40)},
+    "silver": {"hi": (246, 248, 252), "base": (186, 192, 200), "sh": (108, 114, 124)},
+    "gold":   {"hi": (255, 236, 178), "base": (212, 168, 76),  "sh": (122, 88, 34)},
+}
+WEEKDAYS = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+MONTHS = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
+          "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
+LABELS = {
+    "hr": "УД/М",
+    "sleep": "СОН",
+    "steps": "ШАГИ",
+    "battery": "%",
 }
 
-def apply_metallic_gradient(img, palette):
-    w, h = img.size
+THEME_ORDER = ("gold", "bronze", "silver")
+MODES = ("hr", "sleep", "steps", "battery")
+
+PRESETS = [(theme, mode) for theme in THEME_ORDER for mode in MODES]
+STYLES = [
+    ("main.lua" if idx == 0 else f"s{idx}.lua", (mode, mode, mode))
+    for idx, (_, mode) in enumerate(PRESETS)
+]
+
+
+def png_bytes(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def extract_digit(src: Path) -> Image.Image:
+    img = Image.open(src).convert("RGBA")
+    bbox = img.getchannel("A").getbbox()
+    return img.crop(bbox) if bbox else img
+
+
+def fit_uniform_height(sprite: Image.Image, target_h: int, size=(45, 270)) -> Image.Image:
+    scale = target_h / max(1, sprite.height)
+    nw = max(1, int(sprite.width * scale))
+    nh = max(1, int(sprite.height * scale))
+    if nw > size[0] - 1:
+        k = (size[0] - 1) / nw
+        nw = size[0] - 1
+        nh = max(1, int(nh * k))
+    resized = sprite.resize((nw, nh), Image.LANCZOS)
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.paste(resized, ((size[0] - nw) // 2, (size[1] - nh) // 2), resized)
+    return canvas
+
+
+def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, int, int]]) -> Image.Image:
+    rgba = sprite.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    bbox = alpha.getbbox()
+    if not bbox:
+        return rgba
+
+    hi, base, sh = palette["hi"], palette["base"], palette["sh"]
+    _, y0, _, y1 = bbox
+    span = max(1, y1 - y0 - 1)
+
+    w, h = rgba.size
+    src_px = rgba.load()
     out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    alpha = img.split()[3]
-    grad = Image.new("RGBA", (w, h))
-    base, hi, sh = palette["base"], palette["hi"], palette["sh"]
-    for y in range(h):
-        factor = y / float(h)
-        if factor < 0.25:
-            t = factor / 0.25
-            r = int(hi[0] * (1 - t) + base[0] * t)
-            g = int(hi[1] * (1 - t) + base[1] * t)
-            b = int(hi[2] * (1 - t) + base[2] * t)
-        elif factor < 0.75:
-            r, g, b = base
+    out_px = out.load()
+
+    for y in range(y0, y1):
+        t = (y - y0) / span
+        if t < 0.45:
+            k = t / 0.45
+            grad = tuple(int(hi[c] + (base[c] - hi[c]) * k) for c in range(3))
         else:
-            t = (factor - 0.75) / 0.25
-            r = int(base[0] * (1 - t) + sh[0] * t)
-            g = int(base[1] * (1 - t) + sh[1] * t)
-            b = int(base[2] * (1 - t) + sh[2] * t)
+            k = (t - 0.45) / 0.55
+            grad = tuple(int(base[c] + (sh[c] - base[c]) * k) for c in range(3))
+
         for x in range(w):
-            grad.putpixel((x, y), (r, g, b, 255))
-    out.paste(grad, (0, 0), alpha)
+            r, g, b, a = src_px[x, y]
+            if a == 0:
+                continue
+            lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+            shade = 0.78 + 0.44 * lum
+            col = tuple(min(255, max(0, int(grad[c] * shade))) for c in range(3))
+            out_px[x, y] = (*col, a)
+
     return out
 
-def generate_assets():
-    os.makedirs("dist/assets", exist_ok=True)
-    font_path = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
-    font_date = ImageFont.truetype(font_path, 18)
-    font_num = ImageFont.truetype(font_path, 28)
-    font_lbl = ImageFont.truetype(font_path, 11)
 
-    date_text = "СБ 12 ДЕК"
-    bbox = font_date.getbbox(date_text)
-    img_date = Image.new("RGBA", (bbox[2] + 4, bbox[3] + 4), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img_date)
-    draw.text((2, 2), date_text, font=font_date, fill=(200, 205, 215, 255))
-    img_date.save("dist/assets/date_current.png")
+def make_colon(palette: dict[str, tuple[int, int, int]], size=(14, 270)) -> Image.Image:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    mid = size[1] // 2
+    for cy in (mid - 22, mid + 22):
+        draw.ellipse((2, cy - 5, 12, cy + 5), fill=(255, 255, 255, 255))
+    return apply_metallic_gradient(img, palette)
 
-    for theme, pal in METALLICS.items():
-        ring = Image.new("RGBA", (110, 110), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(ring)
-        draw.ellipse([3, 3, 107, 107], outline=(255, 255, 255, 255), width=4)
-        apply_metallic_gradient(ring, pal).save(f"dist/assets/ring_{theme}.png")
 
-        colon = Image.new("RGBA", (16, 50), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(colon)
-        draw.ellipse([4, 10, 12, 18], fill=(255, 255, 255, 255))
-        draw.ellipse([4, 32, 12, 40], fill=(255, 255, 255, 255))
-        apply_metallic_gradient(colon, pal).save(f"dist/assets/colon_{theme}.png")
+def make_bg(palette: dict[str, tuple[int, int, int]]) -> Image.Image:
+    scale = 4
+    disc_mask = Image.new("RGBA", (108 * scale, 108 * scale), (0, 0, 0, 0))
+    ImageDraw.Draw(disc_mask).ellipse((0, 0, 108 * scale - 1, 108 * scale - 1), fill=(255, 255, 255, 255))
+    disc = apply_metallic_gradient(disc_mask, palette).resize((108, 108), Image.LANCZOS)
 
-        for w_type in ["heart_rate", "sleep", "steps", "battery"]:
-            icon = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
-            draw = ImageDraw.Draw(icon)
-            if w_type == "heart_rate":
-                draw.polygon([(10, 16), (2, 8), (6, 2), (10, 6), (14, 2), (18, 8)], fill=(255, 255, 255, 255))
-            elif w_type == "sleep":
-                draw.arc([2, 2, 18, 18], 30, 300, fill=(255, 255, 255, 255), width=3)
-            elif w_type == "steps":
-                draw.rectangle([4, 8, 16, 16], fill=(255, 255, 255, 255))
-            else:
-                draw.rectangle([5, 3, 15, 17], fill=(255, 255, 255, 255))
-            apply_metallic_gradient(icon, pal).save(f"dist/assets/icon_{w_type}_{theme}.png")
+    bg = Image.new("RGBA", (212, 520), (0, 0, 0, 255))
+    bg.paste(disc, (52, 388), disc)
+    return bg
 
-        sample_vals = [str(i) for i in range(0, 105)] + [f"{i}.{d}" for i in range(0, 15) for d in range(0, 10)]
-        for val in sample_vals:
-            bbox = font_num.getbbox(val)
-            nw, nh = max(bbox[2] + 4, 1), max(bbox[3] + 4, 1)
-            num_img = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
-            draw = ImageDraw.Draw(num_img)
-            draw.text((2, 2), val, font=font_num, fill=(255, 255, 255, 255))
-            apply_metallic_gradient(num_img, pal).save(f"dist/assets/num_{val}_{theme}.png")
 
-    labels = {"heart_rate": "УД/М", "sleep": "СОН", "steps": "ШАГИ", "battery": "%"}
-    for w_type, txt in labels.items():
-        bbox = font_lbl.getbbox(txt)
-        lbl_img = Image.new("RGBA", (bbox[2] + 4, bbox[3] + 4), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(lbl_img)
-        draw.text((2, 2), txt, font=font_lbl, fill=(160, 165, 175, 255))
-        lbl_img.save(f"dist/assets/label_{w_type}.png")
+def make_icon(mode: str, color) -> Image.Image:
+    scale = 4
+    img = Image.new("RGBA", (24 * scale, 20 * scale), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (*color, 255)
+    s = scale
+    if mode == "sleep":
+        d.rounded_rectangle((2 * s, 9 * s, 22 * s, 15 * s), radius=2 * s, fill=c)
+        d.rectangle((2 * s, 5 * s, 4 * s, 18 * s), fill=c)
+        d.rectangle((20 * s, 11 * s, 22 * s, 18 * s), fill=c)
+        d.ellipse((5 * s, 6 * s, 10 * s, 10 * s), fill=c)
+    elif mode == "hr":
+        d.ellipse((5 * s, 3 * s, 12 * s, 10 * s), fill=c)
+        d.ellipse((12 * s, 3 * s, 19 * s, 10 * s), fill=c)
+        d.polygon([(5 * s, 7 * s), (19 * s, 7 * s), (12 * s, 17 * s)], fill=c)
+    elif mode == "steps":
+        d.ellipse((5 * s, 2 * s, 11 * s, 11 * s), fill=c)
+        d.ellipse((6 * s, 12 * s, 10 * s, 16 * s), fill=c)
+        d.ellipse((13 * s, 5 * s, 19 * s, 14 * s), fill=c)
+        d.ellipse((14 * s, 15 * s, 18 * s, 19 * s), fill=c)
+    else:
+        d.rounded_rectangle((3 * s, 5 * s, 19 * s, 15 * s), radius=2 * s, outline=c, width=2 * s)
+        d.rectangle((6 * s, 8 * s, 14 * s, 12 * s), fill=c)
+        d.rectangle((20 * s, 8 * s, 22 * s, 12 * s), fill=c)
+    return img.resize((24, 20), Image.LANCZOS)
 
-def build_package():
-    # Запоминаем время старта, чтобы отследить ВСЕ новые файлы
-    start_time = time.time()
-    
-    generate_assets()
 
-    image_paths = glob.glob("raw/digits/*.png") + glob.glob("dist/assets/*.png")
-    files = []
-    for f in image_paths:
-        clean_name = f
-        if clean_name.startswith("dist/"):
-            clean_name = clean_name[5:]
-        with Image.open(f) as im:
-            files.append((clean_name, encode_rle_image(im)))
+def make_text(text: str, color, size, pt: int) -> Image.Image:
+    scale = 4
+    w, h = size[0] * scale, size[1] * scale
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(FONT, pt * scale)
+    draw.text((w // 2, h // 2), text, fill=(*color, 255), font=font, anchor="mm")
+    return img.resize(size, Image.LANCZOS)
 
-    with open("lua/flux_core.lua", "rb") as lf:
-        files.append(("lua/flux_core.lua", lf.read()))
-    
-    valid_slots = find_valid_app_keys()
-    STYLES = []
-    presets = [
-        ("bronze", "heart_rate"), ("bronze", "sleep"), ("bronze", "steps"), ("bronze", "battery"),
-        ("gold", "heart_rate"),   ("gold", "sleep"),   ("gold", "steps"),   ("gold", "battery"),
-        ("silver", "heart_rate"), ("silver", "sleep"), ("silver", "steps"), ("silver", "battery")
+
+def launcher(theme: str, mode: str) -> bytes:
+    code = (
+        'local dir = SCRIPT_PATH or ""\n'
+        'local ok, runCore = pcall(dofile, dir .. "flux_core.lua")\n'
+        'if not ok or type(runCore) ~= "function" then\n'
+        '    if package and type(package.path) == "string" then\n'
+        '        package.path = dir .. "?.lua;" .. package.path\n'
+        '    end\n'
+        '    package.loaded["flux_core"] = nil\n'
+        '    runCore = require("flux_core")\n'
+        'end\n'
+        f'runCore("{theme}", "{mode}")\n'
+    )
+    return code.encode("utf-8")
+
+
+def main() -> None:
+    raw_digits = {d: extract_digit(ROOT / "raw" / "digits" / f"{d}.png") for d in range(10)}
+    common_scale = min(44 / sp.width for sp in raw_digits.values())
+    target_h = min(262, int(min(sp.height for sp in raw_digits.values()) * common_scale))
+    fitted = {d: fit_uniform_height(sp, target_h) for d, sp in raw_digits.items()}
+
+    files: list[tuple[str, bytes]] = [
+        ("lua/empty.png", png_bytes(Image.new("RGBA", (15, 30), (0, 0, 0, 0)))),
     ]
+    gold_imgs: dict[str, Image.Image] = {}
 
-    for idx, (theme, widget) in enumerate(presets):
-        content = f'local core = require("lua/flux_core")\ncore.init("{theme}", "{widget}")'
-        if idx == 0:
-            files.append(("main.lua", content.strip().encode("utf-8")))
-        else:
-            files.append((f"lua/s{idx}.lua", content.strip().encode("utf-8")))
-            STYLES.append((f"s{idx}.lua", valid_slots))
+    for theme, palette in PALETTES.items():
+        bg = make_bg(palette)
+        colon = make_colon(palette)
+        files.append((f"lua/{theme}_bg.png", png_bytes(bg)))
+        files.append((f"lua/{theme}_colon.png", png_bytes(colon)))
+        if theme == "gold":
+            gold_imgs["bg"] = bg
+            gold_imgs["colon"] = colon
 
-    tail = b""
-    
-    print("Calling pack_multistyle_watchface...")
-    pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
-    print("Pack finished.")
-    
-    # ИЩЕМ АБСОЛЮТНО ВСЕ ФАЙЛЫ, СОЗДАННЫЕ ПОСЛЕ СТАРТА СКРИПТА
-    os.makedirs("dist", exist_ok=True)
-    found_any = False
-    for root, dirs, walk_files in os.walk("."):
-        # Пропускаем папки с исходниками и гитом
-        if ".git" in root or ".facekit" in root or "raw" in root:
-            continue
-        for wf in walk_files:
-            full_path = os.path.join(root, wf)
-            # Если файл создан только что и это не PNG/PY/LUA
-            if os.path.getmtime(full_path) >= start_time:
-                ext = os.path.splitext(wf)[1].lower()
-                if ext not in [".png", ".py", ".lua", ".pyc"]:
-                    dest = os.path.join("dist", wf)
-                    if full_path != dest:
-                        shutil.copy2(full_path, dest)
-                        print(f"FOUND AND COPIED OUTPUT FILE: {full_path} -> {dest}")
-                        found_any = True
+        for d in range(10):
+            dig = apply_metallic_gradient(fitted[d], palette)
+            files.append((f"lua/{theme}_d{d}.png", png_bytes(dig)))
+            files.append((f"lua/{theme}_s{d}.png", png_bytes(make_text(str(d), INK, (16, 32), 23))))
+            files.append((f"lua/{theme}_dt{d}.png", png_bytes(make_text(str(d), palette["hi"], (16, 32), 23))))
+            if theme == "gold":
+                gold_imgs[f"d{d}"] = dig
 
-    if not found_any:
-        print("WARNING: No new non-png files were created by the packer!")
+        files.append((f"lua/{theme}_sdot.png", png_bytes(make_text(".", INK, (8, 32), 23))))
+        files.append((f"lua/{theme}_sdash.png", png_bytes(make_text("-", INK, (15, 32), 23))))
+
+        for idx, wd in enumerate(WEEKDAYS):
+            files.append((f"lua/{theme}_wd{idx}.png", png_bytes(make_text(wd, palette["hi"], (48, 32), 22))))
+
+        for idx, mo in enumerate(MONTHS, 1):
+            files.append((f"lua/{theme}_mo{idx}.png", png_bytes(make_text(mo, palette["hi"], (64, 32), 22))))
+
+        for key in MODES:
+            ico = make_icon(key, INK)
+            lbl = make_text(LABELS[key], INK, (64, 22), 14)
+            files.append((f"lua/{theme}_ico_{key}.png", png_bytes(ico)))
+            files.append((f"lua/{theme}_lbl_{key}.png", png_bytes(lbl)))
+            if theme == "gold":
+                gold_imgs[f"ico_{key}"] = ico
+                gold_imgs[f"lbl_{key}"] = lbl
+
+    files.append(("lua/flux_core.lua", (ROOT / "lua" / "flux_core.lua").read_bytes()))
+    for (lua_name, _), (theme, mode) in zip(STYLES, PRESETS):
+        files.append((f"lua/{lua_name}", launcher(theme, mode)))
+
+    canvas = gold_imgs["bg"].copy()
+    for x, key in ((6, "d1"), (53, "d2"), (99, "colon"), (115, "d0"), (162, "d0")):
+        im = gold_imgs[key]
+        canvas.paste(im, (x, 92), im)
+    canvas.paste(gold_imgs["ico_hr"], (94, 403), gold_imgs["ico_hr"])
+    canvas.paste(gold_imgs["lbl_hr"], (74, 458), gold_imgs["lbl_hr"])
+
+    tail = encode_rle_image(canvas)
+    verify_rle_image(tail, 212, 520)
+
+    blob = pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
+    verify_watchface_binary(blob, expected_styles=STYLES, check_lua=True)
+
+    dist = ROOT / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / "flux_ru_band11.face").write_bytes(blob)
+    (dist / "flux_ru_band11.bin").write_bytes(blob)
+
 
 if __name__ == "__main__":
-    build_package()
+    main()
