@@ -171,22 +171,19 @@ def build_package():
     ]
 
     for idx, (theme, widget) in enumerate(presets):
-        # ИСПРАВЛЕНО: фейскит ЖЕСТКО требует, чтобы файлы стилей лежали по пути `lua/s1.lua`, `lua/s2.lua` и т.д.
-        # А главный файл — `main.lua` в корне.
-        if idx == 0:
-            archive_path = "main.lua"
-        else:
-            archive_path = f"lua/s{idx}.lua"
-
         content = f"""
 local core = require("lua/flux_core")
 core.init("{theme}", "{widget}")
 """
-        files.append((archive_path, content.strip().encode("utf-8")))
-        
-        if idx > 0:
-            # В STYLES передаем (archive_path, three_slots)
-            STYLES.append((archive_path, three_slots))
+        if idx == 0:
+            # Главный скрипт в корне
+            files.append(("main.lua", content.strip().encode("utf-8")))
+        else:
+            # ИСПРАВЛЕНО:
+            # В `files` кладем под именем `lua/s1.lua`
+            # А в `STYLES` передаем просто `s1.lua` (так как packer сам допишет `lua/`)
+            files.append((f"lua/s{idx}.lua", content.strip().encode("utf-8")))
+            STYLES.append((f"s{idx}.lua", three_slots))
 
     tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
