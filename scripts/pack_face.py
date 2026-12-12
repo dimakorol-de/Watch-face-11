@@ -221,8 +221,8 @@ def main() -> None:
     canvas = gold_imgs["bg"].copy()
     for x, key in ((8, "d1"), (54, "d0"), (98, "colon"), (116, "d0"), (162, "d9")):
         im = gold_imgs[key]
-        canvas.paste(im, (x, 72), im)
-    canvas.paste(gold_imgs["ico_sleep"], (94, 403), gold_imgs["ico_sleep"])
+        canvas.paste(im, (x, 84), im)
+    canvas.paste(gold_imgs["ico_sleep"], (94, 404), gold_imgs["ico_sleep"])
     canvas.paste(gold_imgs["lbl_sleep"], (74, 460), gold_imgs["lbl_sleep"])
 
     tail = encode_rle_image(canvas)
