@@ -24,9 +24,10 @@ jobs:
       - run: python scripts/build_assets.py
 
       - name: Clone facekit
-        env:
-          REPO: aadct/vela-band-facekit
-        run: git clone --depth 1 "https://github.com{REPO}.git" .facekit
+        uses: actions/checkout@v4
+        with:
+          repository: aadct/vela-band-facekit
+          path: .facekit
 
       - name: Inspect facekit
         run: |
