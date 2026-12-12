@@ -160,11 +160,6 @@ def build_package():
     with open("lua/flux_core.lua", "rb") as lf:
         files.append(("lua/flux_core.lua", lf.read()))
     
-    # ИСПРАВЛЕНО: `s1, s2, s3 = slots`
-    # Передаем кортеж из 3 элементов (например, 3 пустые строки или None)
-    # Также `for _, _, _, _, w, h in tap_builder(sl)` -> каждый слот, видимо, описывает тап-зону из 6 элементов: (x, y, action, type, w, h)
-    # Зададим 3 фиктивные невидимые тап-зоны размером 1x1 за пределами экрана или в углу: (0, 0, 0, 0, 1, 1)
-    
     dummy_slot = (0, 0, 0, 0, 1, 1)
     three_slots = [dummy_slot, dummy_slot, dummy_slot]
 
@@ -176,15 +171,22 @@ def build_package():
     ]
 
     for idx, (theme, widget) in enumerate(presets):
-        lua_filename = "main.lua" if idx == 0 else f"s{idx}.lua"
+        # ИСПРАВЛЕНО: фейскит ЖЕСТКО требует, чтобы файлы стилей лежали по пути `lua/s1.lua`, `lua/s2.lua` и т.д.
+        # А главный файл — `main.lua` в корне.
+        if idx == 0:
+            archive_path = "main.lua"
+        else:
+            archive_path = f"lua/s{idx}.lua"
+
         content = f"""
 local core = require("lua/flux_core")
 core.init("{theme}", "{widget}")
 """
-        files.append((lua_filename, content.strip().encode("utf-8")))
+        files.append((archive_path, content.strip().encode("utf-8")))
         
         if idx > 0:
-            STYLES.append((lua_filename, three_slots))
+            # В STYLES передаем (archive_path, three_slots)
+            STYLES.append((archive_path, three_slots))
 
     tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
