@@ -112,8 +112,6 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
             out_px[x, y] = (*col, a)
 
     return out
-
-
 def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -259,7 +257,8 @@ def main() -> None:
 
     dist = ROOT / "dist"
     dist.mkdir(parents=True, exist_ok=True)
-(dist / "flux_ru_band11.face").write_bytes(blob)
-(dist / "flux_ru_band11.bin").write_bytes(blob)
-if name == "main":
+    (dist / "flux_ru_band11.face").write_bytes(blob)
+    (dist / "flux_ru_band11.bin").write_bytes(blob)
+
+
 main()
