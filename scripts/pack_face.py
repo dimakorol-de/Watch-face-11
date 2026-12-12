@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 from PIL import Image
@@ -18,8 +19,6 @@ FACE_TITLE = "Flux RU Band 11"
 
 THEMES = ("gold", "bronze", "silver")
 MODES = ("hr", "sleep", "steps", "battery")
-
-ASSETS_ROOT = ROOT / "assets" if (ROOT / "assets" / "gold" / "bg.png").exists() else ROOT / "build"
 
 PRESETS = [(theme, mode) for theme in THEMES for mode in MODES]
 STYLES = [
@@ -44,8 +43,8 @@ def launcher(theme: str, mode: str) -> bytes:
     return code.encode("utf-8")
 
 
-def build_preview() -> Image.Image:
-    gold = ASSETS_ROOT / "gold"
+def build_preview(assets_root: Path) -> Image.Image:
+    gold = assets_root / "gold"
     canvas = Image.open(gold / "bg.png").convert("RGBA")
     for x, fname in ((8, "1.png"), (54, "0.png"), (98, "colon.png"), (116, "0.png"), (162, "9.png")):
         im = Image.open(gold / "digits" / fname).convert("RGBA")
@@ -58,9 +57,12 @@ def build_preview() -> Image.Image:
 
 
 def main() -> None:
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "build_assets.py")], cwd=ROOT, check=True)
+    assets_root = ROOT / "assets" if (ROOT / "assets" / "gold" / "bg.png").exists() else ROOT / "build"
+
     files: list[tuple[str, bytes]] = []
     for theme in ("bronze", "silver", "gold"):
-        tdir = ASSETS_ROOT / theme
+        tdir = assets_root / theme
         files.append((f"lua/{theme}_bg.png", (tdir / "bg.png").read_bytes()))
         files.append((f"lua/{theme}_colon.png", (tdir / "digits" / "colon.png").read_bytes()))
         for d in range(10):
@@ -72,7 +74,7 @@ def main() -> None:
     for (lua_name, _), (theme, mode) in zip(STYLES, PRESETS):
         files.append((f"lua/{lua_name}", launcher(theme, mode)))
 
-    preview = build_preview().resize((212, 520), Image.Resampling.LANCZOS)
+    preview = build_preview(assets_root).resize((212, 520), Image.Resampling.LANCZOS)
     tail = encode_rle_image(preview)
     verify_rle_image(tail, 212, 520)
 
