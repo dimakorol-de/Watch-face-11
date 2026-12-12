@@ -160,8 +160,9 @@ def build_package():
     with open("lua/flux_core.lua", "rb") as lf:
         files.append(("lua/flux_core.lua", lf.read()))
     
-    dummy_slot = (0, 0, 0, 0, 1, 1)
-    three_slots = [dummy_slot, dummy_slot, dummy_slot]
+    # ИСПРАВЛЕНО: передаем кортеж из 3 валидных строковых ключей приложений!
+    # В aero-hp это стандартные ключи: "heart_rate", "sleep", "steps", "battery"
+    valid_slots = ("heart_rate", "sleep", "steps")
 
     STYLES = []
     presets = [
@@ -176,14 +177,11 @@ local core = require("lua/flux_core")
 core.init("{theme}", "{widget}")
 """
         if idx == 0:
-            # Главный скрипт в корне
             files.append(("main.lua", content.strip().encode("utf-8")))
         else:
-            # ИСПРАВЛЕНО:
-            # В `files` кладем под именем `lua/s1.lua`
-            # А в `STYLES` передаем просто `s1.lua` (так как packer сам допишет `lua/`)
             files.append((f"lua/s{idx}.lua", content.strip().encode("utf-8")))
-            STYLES.append((f"s{idx}.lua", three_slots))
+            # Передаем valid_slots, чтобы tap_builder/packer распознал ключи
+            STYLES.append((f"s{idx}.lua", valid_slots))
 
     tail = b""
     pack_multistyle_watchface(FACE_ID, FACE_TITLE, files, STYLES, tail)
