@@ -1,0 +1,47 @@
+name: Build Band 11 Face
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: sudo apt-get update && sudo apt-get install -y fonts-liberation
+      - run: pip install pillow
+      - run: python scripts/build_assets.py
+
+      - name: Clone facekit
+        run: git clone --depth 1 https://github.com .facekit
+
+      - name: Inspect facekit
+        run: |
+          ls -la .facekit
+          head -n 60 .facekit/README.md || true
+
+      - name: Install facekit deps
+        run: |
+          if [ -f .facekit/requirements.txt ]; then pip install -r .facekit/requirements.txt; fi
+          if [ -f .facekit/package.json ]; then npm --prefix .facekit install; fi
+
+      - name: Pack watchface
+        run: |
+          mkdir -p dist
+          python .facekit/build.py --config watchface.json --out dist/flux-ru-band11.face
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flux-ru-band11
+          path: dist/*.face
