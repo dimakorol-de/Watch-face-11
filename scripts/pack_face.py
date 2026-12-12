@@ -8,8 +8,8 @@ from PIL import Image, ImageDraw, ImageFont
 facekit_dir = os.path.abspath(".facekit")
 sys.path.insert(0, facekit_dir)
 
-for root, dirs, files in os.walk(facekit_dir):
-    if any(f.endswith(".py") for f in files):
+for root, dirs, files_found in os.walk(facekit_dir):
+    if any(f.endswith(".py") for f in files_found):
         sys.path.insert(0, root)
 
 try:
@@ -19,7 +19,6 @@ except ImportError:
         from rle import encode_rle_image
         from pack import pack_multistyle_watchface
     except ImportError:
-        # Резервный динамический импорт
         import importlib
         pack_multistyle_watchface = None
         encode_rle_image = None
@@ -146,14 +145,24 @@ def generate_assets():
 def build_package():
     generate_assets()
 
-    files = glob.glob("raw/digits/*.png") + glob.glob("dist/assets/*.png")
+    image_paths = glob.glob("raw/digits/*.png") + glob.glob("dist/assets/*.png")
     
-    # ИСПРАВЛЕНО: передаем открытый объект Image.open(f) вместо строки пути f
-    for f in files:
+    # ИСПРАВЛЕНО: формируем список кортежей (внутренний_путь, закодированные_байты)
+    files = []
+    for f in image_paths:
+        # Нормализуем имя, чтобы внутри архива пути были чистыми (например, assets/...)
+        # Убираем префикс dist/ если есть
+        clean_name = f
+        if clean_name.startswith("dist/"):
+            clean_name = clean_name[5:]
+            
         with Image.open(f) as im:
-            encode_rle_image(im)
+            rle_data = encode_rle_image(im)
+            files.append((clean_name, rle_data))
 
-    files.append("lua/flux_core.lua")
+    # Добавляем Lua скрипты как (имя, бинарное_содержимое)
+    with open("lua/flux_core.lua", "rb") as lf:
+        files.append(("lua/flux_core.lua", lf.read()))
     
     STYLES = []
     presets = [
@@ -168,9 +177,8 @@ def build_package():
 local core = require("lua/flux_core")
 core.init("{theme}", "{widget}")
 """
-        with open(f"dist/{lua_filename}", "w") as out:
-            out.write(content.strip())
-        files.append(f"dist/{lua_filename}")
+        # Записываем во временный файл или сразу добавляем в кортеж
+        files.append((lua_filename, content.strip().encode("utf-8")))
         
         if idx > 0:
             STYLES.append({
