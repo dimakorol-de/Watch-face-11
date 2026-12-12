@@ -116,7 +116,9 @@ def apply_metallic_gradient(sprite: Image.Image, palette: dict[str, tuple[int, i
             col = tuple(min(255, max(0, int(grad[c] * shade))) for c in range(3))
             out_px[x, y] = (*col, a)
 
-    return outdef make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
+    return out
+# ---
+def make_colon(palette: dict[str, tuple[int, int, int]], size=(12, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     mid = size[1] // 2
@@ -264,4 +266,3 @@ def main() -> None:
 
 
 main()
-
