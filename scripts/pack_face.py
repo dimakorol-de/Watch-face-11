@@ -23,6 +23,9 @@ THEMES = {
     "silver": [(246, 248, 252), (186, 192, 200), (108, 114, 124)],
     "gold":   [(255, 234, 170), (212, 168, 76), (124, 90, 32)],
 }
+WEEKDAYS = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"]
+MONTHS = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН",
+          "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"]
 LABELS = {
     "hr": "УД/М",
     "sleep": "СОН",
@@ -59,25 +62,27 @@ def extract_digit(src: Path) -> Image.Image:
     return img.crop(bbox) if bbox else img
 
 
-def fit_canvas(sprite: Image.Image, size=(44, 300), pad_y=4) -> Image.Image:
-    max_w = size[0] - 2
-    max_h = size[1] - pad_y * 2
-    scale = min(max_w / sprite.width, max_h / sprite.height)
+def fit_uniform_height(sprite: Image.Image, target_h: int, size=(44, 300), pad_y=8) -> Image.Image:
+    scale = target_h / max(1, sprite.height)
     nw = max(1, int(sprite.width * scale))
     nh = max(1, int(sprite.height * scale))
+    if nw > size[0] - 2:
+        k = (size[0] - 2) / nw
+        nw = size[0] - 2
+        nh = max(1, int(nh * k))
     resized = sprite.resize((nw, nh), Image.LANCZOS)
     canvas = Image.new("RGBA", size, (0, 0, 0, 0))
     canvas.paste(resized, ((size[0] - nw) // 2, size[1] - pad_y - nh), resized)
     return canvas
 
 
-def tint_digit(src: Path, stops, theme: str) -> Image.Image:
-    sprite = fit_canvas(extract_digit(src))
+def tint_digit(sprite: Image.Image, stops, theme: str) -> Image.Image:
+    img = sprite.copy()
     if theme == "bronze":
-        return sprite
-    alpha = sprite.getchannel("A")
-    px = sprite.load()
-    w, h = sprite.size
+        return img
+    alpha = img.getchannel("A")
+    px = img.load()
+    w, h = img.size
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
@@ -86,26 +91,56 @@ def tint_digit(src: Path, stops, theme: str) -> Image.Image:
             tone = min(1.0, max(0.0, (0.299 * r + 0.587 * g + 0.114 * b) / 145.0))
             col = lerp(stops[::-1], tone)
             px[x, y] = (*col, a)
-    sprite.putalpha(alpha)
-    return sprite
+    img.putalpha(alpha)
+    return img
 
 
 def make_colon(stops, size=(16, 300)) -> Image.Image:
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    for cy in (112, 188):
-        draw.ellipse((2, cy - 6, 14, cy + 6), fill=(*stops[1], 255), outline=(*stops[2], 255), width=2)
+    for cy in (132, 172):
+        draw.ellipse((3, cy - 5, 13, cy + 5), fill=(*stops[1], 255), outline=(*stops[2], 255), width=2)
     return img
 
 
-def make_bg(accent) -> Image.Image:
-    img = Image.new("RGBA", (212, 520), (0, 0, 0, 255))
+def make_bg(stops) -> Image.Image:
+    scale = 4
+    w, h = 212 * scale, 520 * scale
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 255))
     draw = ImageDraw.Draw(img)
-    draw.ellipse((56, 392, 156, 492), fill=(20, 20, 23, 255), outline=(*accent, 255), width=2)
-    return img
+    box = (52 * scale, 388 * scale, 160 * scale, 496 * scale)
+    draw.ellipse(box, fill=(18, 18, 21, 255), outline=(*stops[1], 255), width=10 * scale)
+    return img.resize((212, 520), Image.LANCZOS)
 
 
-def make_label(text: str, color, size=(64, 18), pt=14, scale_x=0.84) -> Image.Image:
+def make_icon(mode: str, color) -> Image.Image:
+    scale = 4
+    img = Image.new("RGBA", (24 * scale, 20 * scale), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (*color, 255)
+    s = scale
+    if mode == "sleep":
+        d.rounded_rectangle((2 * s, 9 * s, 22 * s, 15 * s), radius=2 * s, fill=c)
+        d.rectangle((2 * s, 5 * s, 4 * s, 18 * s), fill=c)
+        d.rectangle((20 * s, 11 * s, 22 * s, 18 * s), fill=c)
+        d.ellipse((5 * s, 6 * s, 10 * s, 10 * s), fill=c)
+    elif mode == "hr":
+        d.ellipse((3 * s, 3 * s, 12 * s, 12 * s), fill=c)
+        d.ellipse((12 * s, 3 * s, 21 * s, 12 * s), fill=c)
+        d.polygon([(4 * s, 9 * s), (20 * s, 9 * s), (12 * s, 18 * s)], fill=c)
+    elif mode == "steps":
+        d.ellipse((5 * s, 2 * s, 11 * s, 11 * s), fill=c)
+        d.ellipse((6 * s, 12 * s, 10 * s, 16 * s), fill=c)
+        d.ellipse((13 * s, 5 * s, 19 * s, 14 * s), fill=c)
+        d.ellipse((14 * s, 15 * s, 18 * s, 19 * s), fill=c)
+    else:
+        d.rounded_rectangle((3 * s, 5 * s, 19 * s, 15 * s), radius=2 * s, outline=c, width=2 * s)
+        d.rectangle((6 * s, 8 * s, 14 * s, 12 * s), fill=c)
+        d.rectangle((20 * s, 8 * s, 22 * s, 12 * s), fill=c)
+    return img.resize((24, 20), Image.LANCZOS)
+
+
+def make_text(text: str, color, size, pt: int, scale_x=0.82) -> Image.Image:
     pad_w = int(size[0] / scale_x) + 16
     tmp = Image.new("RGBA", (pad_w, size[1]), (0, 0, 0, 0))
     draw = ImageDraw.Draw(tmp)
@@ -135,11 +170,18 @@ def launcher(theme: str, mode: str) -> bytes:
 
 
 def main() -> None:
-    files: list[tuple[str, bytes]] = []
+    raw_digits = {d: extract_digit(ROOT / "raw" / "digits" / f"{d}.png") for d in range(10)}
+    common_scale = min(42 / sp.width for sp in raw_digits.values())
+    target_h = min(284, int(min(sp.height for sp in raw_digits.values()) * common_scale))
+    fitted = {d: fit_uniform_height(sp, target_h) for d, sp in raw_digits.items()}
+
+    files: list[tuple[str, bytes]] = [
+        ("lua/empty.png", png_bytes(Image.new("RGBA", (15, 30), (0, 0, 0, 0)))),
+    ]
     gold_imgs: dict[str, Image.Image] = {}
 
     for theme, stops in THEMES.items():
-        bg = make_bg(stops[1])
+        bg = make_bg(stops)
         colon = make_colon(stops)
         files.append((f"lua/{theme}_bg.png", png_bytes(bg)))
         files.append((f"lua/{theme}_colon.png", png_bytes(colon)))
@@ -148,15 +190,28 @@ def main() -> None:
             gold_imgs["colon"] = colon
 
         for d in range(10):
-            dig = tint_digit(ROOT / "raw" / "digits" / f"{d}.png", stops, theme)
+            dig = tint_digit(fitted[d], stops, theme)
             files.append((f"lua/{theme}_d{d}.png", png_bytes(dig)))
+            files.append((f"lua/{theme}_s{d}.png", png_bytes(make_text(str(d), stops[0], (15, 30), 26))))
             if theme == "gold":
                 gold_imgs[f"d{d}"] = dig
 
+        files.append((f"lua/{theme}_sdot.png", png_bytes(make_text(".", stops[0], (8, 30), 26, 1.0))))
+        files.append((f"lua/{theme}_sdash.png", png_bytes(make_text("-", stops[0], (15, 30), 26))))
+
+        for idx, wd in enumerate(WEEKDAYS):
+            files.append((f"lua/{theme}_wd{idx}.png", png_bytes(make_text(wd, stops[0], (44, 28), 22))))
+
+        for idx, mo in enumerate(MONTHS, 1):
+            files.append((f"lua/{theme}_mo{idx}.png", png_bytes(make_text(mo, stops[0], (58, 28), 22))))
+
         for key in MODES:
-            lbl = make_label(LABELS[key], stops[0])
+            ico = make_icon(key, stops[0])
+            lbl = make_text(LABELS[key], stops[0], (64, 18), 14)
+            files.append((f"lua/{theme}_ico_{key}.png", png_bytes(ico)))
             files.append((f"lua/{theme}_lbl_{key}.png", png_bytes(lbl)))
             if theme == "gold":
+                gold_imgs[f"ico_{key}"] = ico
                 gold_imgs[f"lbl_{key}"] = lbl
 
     files.append(("lua/flux_core.lua", (ROOT / "lua" / "flux_core.lua").read_bytes()))
@@ -167,7 +222,8 @@ def main() -> None:
     for x, key in ((8, "d1"), (54, "d0"), (98, "colon"), (116, "d0"), (162, "d9")):
         im = gold_imgs[key]
         canvas.paste(im, (x, 72), im)
-    canvas.paste(gold_imgs["lbl_hr"], (74, 454), gold_imgs["lbl_hr"])
+    canvas.paste(gold_imgs["ico_sleep"], (94, 403), gold_imgs["ico_sleep"])
+    canvas.paste(gold_imgs["lbl_sleep"], (74, 460), gold_imgs["lbl_sleep"])
 
     tail = encode_rle_image(canvas)
     verify_rle_image(tail, 212, 520)
