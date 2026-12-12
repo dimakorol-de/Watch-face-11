@@ -2,6 +2,7 @@
 import os
 import sys
 import glob
+import re
 from PIL import Image, ImageDraw, ImageFont
 
 # --- ИСПРАВЛЕНИЕ ИМПОРТА FACEKIT ---
@@ -32,6 +33,32 @@ except ImportError:
             except ImportError:
                 pass
 # -----------------------------------
+
+# --- АВТОПОИСК ВАЛИДНЫХ APP KEYS В PACKER.PY ---
+def find_valid_app_keys():
+    packer_path = os.path.join(facekit_dir, "facekit", "packer.py")
+    if not os.path.exists(packer_path):
+        # Попробуем найти packer.py где угодно внутри .facekit
+        for root, dirs, files in os.walk(facekit_dir):
+            if "packer.py" in files:
+                packer_path = os.path.join(root, "packer.py")
+                break
+    
+    if os.path.exists(packer_path):
+        with open(packer_path, "r", encoding="utf-8") as pf:
+            content = pf.read()
+            # Ищем словари или списки ключей, например APP_KEYS = {...} или похожие
+            # Ищем строки в кавычках вокруг строки 267
+            matches = re.findall(r'[\'"]([a-zA-Z0-9_-]+)[\'"]\s*:', content)
+            if len(matches) >= 3:
+                # Возвращаем первые 3 уникальных ключа
+                unique = list(dict.fromkeys(matches))
+                return tuple(unique[:3])
+    
+    # Резервные стандартные ключи из других прошивок VelaOS
+    return ("hr", "sl", "st")
+
+# -----------------------------------------------
 
 FACE_ID = "flux_pro_xi11"
 FACE_TITLE = "Flux Pro"
@@ -160,9 +187,9 @@ def build_package():
     with open("lua/flux_core.lua", "rb") as lf:
         files.append(("lua/flux_core.lua", lf.read()))
     
-    # ИСПРАВЛЕНО: передаем кортеж из 3 валидных строковых ключей приложений!
-    # В aero-hp это стандартные ключи: "heart_rate", "sleep", "steps", "battery"
-    valid_slots = ("heart_rate", "sleep", "steps")
+    # Динамически извлекаем 3 валидных ключа прямо из packer.py!
+    valid_slots = find_valid_app_keys()
+    print(f"Using dynamically discovered app keys for slots: {valid_slots}")
 
     STYLES = []
     presets = [
@@ -180,7 +207,6 @@ core.init("{theme}", "{widget}")
             files.append(("main.lua", content.strip().encode("utf-8")))
         else:
             files.append((f"lua/s{idx}.lua", content.strip().encode("utf-8")))
-            # Передаем valid_slots, чтобы tap_builder/packer распознал ключи
             STYLES.append((f"s{idx}.lua", valid_slots))
 
     tail = b""
